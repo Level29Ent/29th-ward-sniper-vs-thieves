@@ -61,6 +61,9 @@ const ui = {
     document.getElementById("hud-cash").textContent = money(state.mode === "sniper" ? state.cashRun : state.player?.gold || 0);
     document.getElementById("hud-timer").textContent = String(Math.max(0, Math.ceil(state.timer)));
     document.getElementById("hud-hint").textContent = state.hint || "";
+    const combo = Math.max(1, state.combo || 1);
+    document.getElementById("hud-combo").textContent = `x${combo}`;
+    document.getElementById("hud-combo-wrap").classList.toggle("hot", combo > 1);
     if (state.mode === "sniper") {
       document.getElementById("hud-ammo").textContent =
         state.reload > 0 ? "RELOADING" : `${state.ammo} / ${state.mag}`;
@@ -86,7 +89,8 @@ const ui = {
       const cost = maxed ? 0 : def.costs[level];
       const row = document.createElement("div");
       row.className = "armory-item";
-      row.innerHTML = `<div><h3>${def.name}</h3><p>${def.blurb} · Rank ${level}/${def.max}</p></div>`;
+      const pips = Array.from({ length: def.max }, (_, i) => `<span class="pip${i < level ? " on" : ""}"></span>`).join("");
+      row.innerHTML = `<div><h3>${def.name}</h3><p>${def.blurb}</p><div class="pips">${pips}</div></div>`;
       const btn = document.createElement("button");
       btn.className = "gold-btn";
       btn.type = "button";

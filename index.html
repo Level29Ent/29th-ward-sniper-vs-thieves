@@ -32,7 +32,13 @@
 
       <div id="title-screen" class="overlay screen">
         <div class="title-card">
-          <p class="eyebrow">Level 29 Entertainment · Houston</p>
+          <div class="brand-badge">
+            <img src="./level29-logo.png" alt="Level 29 Entertainment" width="92" height="110" />
+            <div>
+              <p class="eyebrow">Level 29 Entertainment · Houston</p>
+              <p class="brand-sub">Official courtyard contract</p>
+            </div>
+          </div>
           <h1>
             <span class="gold">29TH WARD</span>
             <span class="sub">SNIPER VS. THIEVES</span>
@@ -85,6 +91,10 @@
             <span>CASH</span>
             <strong id="hud-cash">$0</strong>
           </div>
+          <div class="hud-chip combo" id="hud-combo-wrap">
+            <span>COMBO</span>
+            <strong id="hud-combo">x1</strong>
+          </div>
           <div class="hud-chip">
             <span id="hud-timer-label">TIME</span>
             <strong id="hud-timer">60</strong>
@@ -126,7 +136,10 @@
 
       <div id="armory-screen" class="overlay screen hidden">
         <div class="panel">
-          <p class="eyebrow">Between waves · Level 29 Armory</p>
+          <div class="brand-mini">
+            <img src="./level29-logo.png" alt="" width="46" height="55" />
+            <p class="eyebrow">Between waves · Level 29 Armory</p>
+          </div>
           <h2>Spend the take</h2>
           <p class="panel-cash">Bankroll <strong id="armory-cash">$0</strong></p>
           <div id="armory-list" class="armory-list"></div>
@@ -139,6 +152,7 @@
 
       <div id="pause-screen" class="overlay screen hidden">
         <div class="panel slim">
+          <img class="brand-pause" src="./level29-logo.png" alt="Level 29 Entertainment" width="64" height="77" />
           <h2>Paused</h2>
           <p>The courtyard waits. The crew does not.</p>
           <div class="panel-actions">
@@ -150,7 +164,10 @@
 
       <div id="results-screen" class="overlay screen hidden">
         <div class="panel">
-          <p class="eyebrow" id="results-kicker">Wave clear</p>
+          <div class="brand-mini">
+            <img src="./level29-logo.png" alt="" width="46" height="55" />
+            <p class="eyebrow" id="results-kicker">Wave clear</p>
+          </div>
           <h2 id="results-title">Courtyard held</h2>
           <p id="results-copy"></p>
           <div class="result-grid">
@@ -174,7 +191,8 @@
             <div>
               <h3>Sniper</h3>
               <ul>
-                <li>Drag or move the mouse to aim. Tap FIRE or click to shoot.</li>
+                <li>Drag or move the mouse to aim. Click or FIRE to shoot.</li>
+                <li>On touch, drag to aim, tap to quick-scope, and use FIRE.</li>
                 <li>SCOPE zooms. HOLD breath to steady the sway.</li>
                 <li>Headshots pay bonus cash. Bag shots spill loot and stall the runner.</li>
                 <li>EMP freeze, barrel blasts, and flare reveals are on cooldown.</li>

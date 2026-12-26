@@ -38,7 +38,7 @@ export class Game {
     this.save = loadSave();
     this.audio.setMuted(this.save.mute);
     this.keys = new Set();
-    this.pointer = { x: W / 2, y: H / 2, down: false, id: null };
+    this.pointer = { x: W / 2, y: H / 2, down: false, id: null, sx: 0, sy: 0, moved: 0, type: "mouse" };
     this.scene = "title";
     this.paused = false;
     this.last = 0;
@@ -59,6 +59,8 @@ export class Game {
       bags: 0,
       kills: 0,
       escaped: 0,
+      combo: 0,
+      comboTimer: 0,
       timer: 60,
       ammo: 5,
       mag: 5,
@@ -73,8 +75,12 @@ export class Game {
       flareCd: 0,
       flare: 0,
       freeze: 0,
+      empWave: 0,
       shake: 0,
       flash: 0,
+      muzzle: 0,
+      hitstop: 0,
+      slowmo: 0,
       lockMeter: 0,
       thieves: [],
       barrels: [],
@@ -86,11 +92,13 @@ export class Game {
       tracers: [],
       popups: [],
       rain: makeRain(),
+      mist: makeMist(),
       cam: { x: W / 2, y: H / 2, zoom: 1 },
       aim: { x: W / 2, y: H / 2, sx: W / 2, sy: H / 2 },
       laser: null,
       player: null,
       hint: "",
+      banner: null,
     };
   }
 
@@ -144,7 +152,7 @@ export class Game {
 
   togglePause(force) {
     if (this.scene !== "play") return;
-    this.paused = typeof force === "boolean" ? !force : !this.paused;
+    this.paused = typeof force === "boolean" ? force : !this.paused;
     if (this.paused) this.ui.show("pause");
     else this.ui.hide("pause");
   }
@@ -175,7 +183,8 @@ export class Game {
     this.state.timer = Math.max(38, 62 - wave * 3);
     this.state.barrels = BARRELS.map((b) => ({ ...b, dead: false }));
     this.state.thieves = CREW.map((c, i) => makeThief(c, i, wave));
-    this.state.hint = "Drag to aim · FIRE to shoot · SCOPE for the glass";
+    this.state.hint = "Drag to aim · tap to quick-scope · FIRE to shoot";
+    this.state.banner = { text: `WAVE ${wave}`, life: 1.7 };
     this.scene = "play";
     this.paused = false;
     this.waveCleared = false;
@@ -211,6 +220,8 @@ export class Game {
       dashCd: 0,
       invuln: 0,
       coverId: null,
+      targetCover: null,
+      sliding: 0,
     };
     this.state.laser = {
       ox: 80,
@@ -223,8 +234,10 @@ export class Game {
       lock: 0,
       fireCd: 0,
       sweep: 0,
+      telegraph: true,
     };
-    this.state.hint = "Move when the laser turns away · extract at the van";
+    this.state.hint = "Dash when the laser turns away · extract at the van";
+    this.state.banner = { text: "VAULT HEIST", life: 1.7 };
     this.scene = "play";
     this.paused = false;
     this.ui.hideAll();
@@ -245,9 +258,8 @@ export class Game {
 
   closeArmory() {
     this.ui.hide("armory");
-    if (this.armoryFromWave) {
-      this.ui.show("results");
-    } else if (this.scene === "title") {
+    if (this.armoryFromWave) this.ui.show("results");
+    else if (this.scene === "title") {
       this.ui.show("title");
       this.refreshTitle();
     }
@@ -289,27 +301,42 @@ export class Game {
     const world = this.renderer.screenToWorld(x, y, this.state.mode === "sniper" ? this.camera() : null);
     this.pointer.x = world.x;
     this.pointer.y = world.y;
+    this.pointer.type = pointerType;
     if (type === "down") {
       this.pointer.down = true;
       this.pointer.id = id;
+      this.pointer.sx = x;
+      this.pointer.sy = y;
+      this.pointer.moved = 0;
       this.audio.unlock();
       if (this.scene !== "play" || this.paused) return;
       if (this.state.mode === "sniper") {
-        if (!this.state.scoped) {
-          this.state.aim.x = world.x;
-          this.state.aim.y = world.y;
-        }
+        this.state.aim.x = world.x;
+        this.state.aim.y = world.y;
         if (this.state.barrelArmed) this.detonateBarrel(world.x, world.y);
         else if (pointerType === "mouse") this.fireSniper();
       } else if (this.state.mode === "thief") {
         this.thiefTap(world.x, world.y);
       }
     } else if (type === "move") {
+      if (this.pointer.down) {
+        this.pointer.moved = Math.max(this.pointer.moved, Math.hypot(x - this.pointer.sx, y - this.pointer.sy));
+      }
       if (this.state.mode === "sniper" && this.scene === "play") {
         this.state.aim.x = world.x;
         this.state.aim.y = world.y;
       }
     } else if (type === "up") {
+      if (
+        this.scene === "play" &&
+        !this.paused &&
+        this.state.mode === "sniper" &&
+        pointerType !== "mouse" &&
+        this.pointer.moved < 14 &&
+        !this.state.barrelArmed
+      ) {
+        this.state.scoped = !this.state.scoped;
+      }
       this.pointer.down = false;
       this.pointer.id = null;
     }
@@ -344,24 +371,47 @@ export class Game {
   }
 
   tick(now) {
-    const dt = Math.min(0.033, (now - this.last) / 1000 || 0.016);
+    let dt = Math.min(0.033, (now - this.last) / 1000 || 0.016);
     this.last = now;
+    const raw = dt;
+    if (this.state.hitstop > 0) {
+      this.state.hitstop = Math.max(0, this.state.hitstop - raw);
+      dt *= 0.12;
+    } else if (this.state.slowmo > 0) {
+      this.state.slowmo = Math.max(0, this.state.slowmo - raw);
+      dt *= 0.38;
+    }
     this.state.time += dt;
     this.updateRain(dt);
+    this.updateMist(dt);
+    if (this.state.banner) {
+      this.state.banner.life -= raw;
+      if (this.state.banner.life <= 0) this.state.banner = null;
+    }
     if (this.scene === "play" && !this.paused) {
       if (this.state.mode === "sniper") this.updateSniper(dt);
       else this.updateThief(dt);
       this.updateFx(dt);
-      this.audio.update(dt, this.state.mode === "thief" && this.state.lockMeter > 0.4);
+      this.audio.update(dt, {
+        playing: true,
+        lock: this.state.mode === "thief" ? this.state.lockMeter : 0,
+        siren: this.state.mode === "thief" && this.state.lockMeter > 0.45,
+      });
+      this.ui.updateHud(this.state, this.save);
+    } else if (this.scene === "play") {
       this.ui.updateHud(this.state, this.save);
     }
-    this.renderer.draw(this.state.playing ? this.state : { ...this.blankState(), time: this.state.time, rain: this.state.rain, playing: false });
+    this.renderer.draw(
+      this.state.playing || this.scene === "play"
+        ? this.state
+        : { ...this.blankState(), time: this.state.time, rain: this.state.rain, mist: this.state.mist, playing: false },
+    );
   }
 
   updateRain(dt) {
     for (const r of this.state.rain) {
       r.y += r.v * dt;
-      r.x -= 18 * dt;
+      r.x -= 22 * dt;
       if (r.y > H) {
         r.y = -10;
         r.x = Math.random() * W;
@@ -369,19 +419,31 @@ export class Game {
     }
   }
 
+  updateMist(dt) {
+    for (const m of this.state.mist) {
+      m.x += m.vx * dt;
+      if (m.x > W + 40) m.x = -40;
+    }
+  }
+
   updateFx(dt) {
     this.state.shake = Math.max(0, this.state.shake - dt * 18);
-    this.state.flash = Math.max(0, this.state.flash - dt * 3);
+    this.state.flash = Math.max(0, this.state.flash - dt * 3.2);
+    this.state.muzzle = Math.max(0, this.state.muzzle - dt);
     this.state.flare = Math.max(0, this.state.flare - dt);
     this.state.freeze = Math.max(0, this.state.freeze - dt);
+    this.state.empWave = Math.max(0, this.state.empWave - dt);
     this.state.empCd = Math.max(0, this.state.empCd - dt);
     this.state.barrelCd = Math.max(0, this.state.barrelCd - dt);
     this.state.flareCd = Math.max(0, this.state.flareCd - dt);
+    this.state.comboTimer = Math.max(0, this.state.comboTimer - dt);
+    if (this.state.comboTimer <= 0) this.state.combo = 0;
     this.state.particles = this.state.particles.filter((p) => {
       p.life -= dt;
       p.x += p.vx * dt;
       p.y += p.vy * dt;
-      p.vy += 40 * dt;
+      p.vy += (p.kind === "bill" ? 28 : 50) * dt;
+      if (p.rot != null) p.rot += (p.spin || 4) * dt;
       return p.life > 0;
     });
     this.state.tracers = this.state.tracers.filter((t) => {
@@ -390,18 +452,19 @@ export class Game {
     });
     this.state.popups = this.state.popups.filter((p) => {
       p.life -= dt;
-      p.y -= 28 * dt;
+      p.y -= 30 * dt;
       return p.life > 0;
     });
     this.state.smokes = this.state.smokes.filter((s) => {
       s.life -= dt;
-      s.r += 8 * dt;
+      s.r += 10 * dt;
       return s.life > 0;
     });
     this.state.decoys = this.state.decoys.filter((d) => {
       d.life -= dt;
       return d.life > 0;
     });
+    for (const t of this.state.thieves) t.knock = Math.max(0, (t.knock || 0) - dt);
   }
 
   updateSniper(dt) {
@@ -415,23 +478,21 @@ export class Game {
         this.audio.bolt();
       }
     }
-    if (s.holdingBreath && s.breath > 0) s.breath = Math.max(0, s.breath - dt * 0.38);
+    if (s.holdingBreath && s.breath > 0) s.breath = Math.max(0, s.breath - dt * 0.36);
     else s.breath = Math.min(1, s.breath + dt * breathRegen(this.save.upgrades));
     if (s.breath <= 0) s.holdingBreath = false;
 
-    const sway = s.scoped ? swayAmount(this.save.upgrades) * (s.holdingBreath ? 0.22 : 1) : 0;
-    const sx = Math.sin(s.time * 1.7) * 10 * sway + Math.sin(s.time * 3.3) * 4 * sway;
-    const sy = Math.cos(s.time * 1.3) * 8 * sway + Math.sin(s.time * 2.6) * 3 * sway;
-    s.cam.zoom = s.scoped ? 2.15 : 1;
+    const sway = s.scoped ? swayAmount(this.save.upgrades) * (s.holdingBreath ? 0.18 : 1) : 0;
+    const sx = Math.sin(s.time * 1.7) * 9 * sway + Math.sin(s.time * 3.3) * 3.5 * sway;
+    const sy = Math.cos(s.time * 1.3) * 7 * sway + Math.sin(s.time * 2.6) * 2.8 * sway;
+    s.cam.zoom = s.scoped ? 2.2 : 1;
     s.cam.x = clamp(s.aim.x + sx, 80, W - 80);
     s.cam.y = clamp(s.aim.y + sy, 70, H - 50);
     s.aim.sx = s.aim.x;
     s.aim.sy = s.aim.y;
 
-    if (this.pointer.down && this.keys.has("MouseFire")) this.fireSniper();
-
     for (const t of s.thieves) this.updateAiThief(t, dt, s.wave);
-    this.tryPickupLoot(dt);
+    this.tryPickupLoot();
 
     const live = s.thieves.filter((t) => t.state !== "down" && t.state !== "gone");
     if (live.length === 0 || s.timer <= 0) this.endSniperWave();
@@ -452,12 +513,25 @@ export class Game {
       return;
     }
 
-    const speed = t.speed * (t.hasBag ? 1 : 0.82);
+    t.dashPhase = (t.dashPhase || 0) + dt;
+    const surge = 0.82 + Math.sin(t.dashPhase * 5.5 + t.id) * 0.22;
+    const speed = t.speed * (t.hasBag ? 1 : 0.84) * surge;
     const next = stepToward(t.x, t.y, t.tx, t.ty, speed * dt, 10);
+    t.face = next.x >= t.x ? 1 : -1;
     t.x = next.x;
     t.y = next.y;
-    const d = dist(t.x, t.y, t.tx, t.ty);
-    if (d < 10) {
+
+    if (wave >= 2 && t.state === "run" && Math.random() < dt * 0.07) {
+      this.state.smokes.push({ x: t.x, y: t.y, r: 28, life: 2.2, max: 2.2 });
+    }
+
+    if (t.feint && dist(t.x, t.y, t.feint.x, t.feint.y) < 16) {
+      t.tx = t.feint.tx;
+      t.ty = t.feint.ty;
+      t.feint = null;
+    }
+
+    if (dist(t.x, t.y, t.tx, t.ty) < 10) {
       if (t.goal === "van") {
         t.state = "gone";
         this.state.escaped += 1;
@@ -466,11 +540,12 @@ export class Game {
       } else if (t.goal === "loot") {
         t.hasBag = true;
         t.state = "hide";
-        t.hideT = 0.35;
+        t.hideT = 0.28;
         this.state.loot = this.state.loot.filter((b) => b.id !== t.lootId);
+        this.audio.bills();
       } else {
         t.state = "hide";
-        t.hideT = 0.45 + Math.random() * (wave > 2 ? 0.5 : 0.9);
+        t.hideT = 0.38 + Math.random() * (wave > 2 ? 0.45 : 0.8);
         t.coverId = t.nextCover;
       }
     }
@@ -478,7 +553,7 @@ export class Game {
 
   sendThiefNext(t, wave) {
     if (!t.hasBag) {
-      const bag = this.state.loot.find((b) => dist(t.x, t.y, b.x, b.y) < 220);
+      const bag = this.state.loot.find((b) => dist(t.x, t.y, b.x, b.y) < 260);
       if (bag) {
         t.goal = "loot";
         t.tx = bag.x;
@@ -490,7 +565,7 @@ export class Game {
     }
     const from = COVERS.find((c) => c.id === t.coverId) || null;
     const options = nextCoversTowardVan(from, t.x, t.y);
-    if (!options.length || t.y > 520 || Math.random() < 0.18 + wave * 0.03) {
+    if (!options.length || t.y > 520 || Math.random() < 0.16 + wave * 0.03) {
       t.goal = "van";
       t.tx = VAN.x + (Math.random() * 50 - 25);
       t.ty = VAN.y - 10;
@@ -500,9 +575,16 @@ export class Game {
     const pick = options[Math.floor(Math.random() * Math.min(3, options.length))];
     t.goal = "cover";
     t.nextCover = pick.id;
-    t.tx = pick.hx;
-    t.ty = pick.hy;
     t.state = "run";
+    if (Math.random() < 0.28) {
+      const side = pick.hx + (Math.random() < 0.5 ? -36 : 36);
+      t.feint = { x: side, y: pick.hy - 10, tx: pick.hx, ty: pick.hy };
+      t.tx = side;
+      t.ty = pick.hy - 10;
+    } else {
+      t.tx = pick.hx;
+      t.ty = pick.hy;
+    }
   }
 
   tryPickupLoot() {
@@ -527,77 +609,102 @@ export class Game {
     s.ammo -= 1;
     s.bolt = boltTime(this.save.upgrades);
     this.audio.crack();
-    setTimeout(() => this.audio.bolt(), 180);
-    s.shake = 7;
-    s.flash = 0.7;
+    setTimeout(() => this.audio.bolt(), 190);
+    s.shake = 8;
+    s.flash = 0.85;
+    s.muzzle = 0.12;
     const ax = s.scoped ? s.cam.x : s.aim.x;
     const ay = s.scoped ? s.cam.y : s.aim.y;
-    s.tracers.push({ x1: 80, y1: 20, x2: ax, y2: ay, life: 0.12 });
-    this.burst(ax, ay, "#ffe7a3", 8);
+    s.tracers.push({ x1: 78, y1: 22, x2: ax, y2: ay, life: 0.14, max: 0.14 });
+    this.ejectCasing();
+    this.smokePlume(78, 24);
 
-    let hit = null;
-    let kind = null;
-    for (const t of s.thieves) {
-      if (t.state === "down" || t.state === "gone") continue;
-      if (dist(ax, ay, t.x, t.y - 14) <= 11) {
-        hit = t;
-        kind = "head";
-        break;
-      }
-      if (t.hasBag && dist(ax, ay, t.x + 12, t.y + 2) <= 12) {
-        hit = t;
-        kind = "bag";
-        break;
-      }
-      if (dist(ax, ay, t.x, t.y) <= 16) {
-        hit = t;
-        kind = "body";
-        break;
-      }
-    }
-
+    const hit = this.pickHit(ax, ay);
     if (!hit) {
+      this.audio.ricochet();
+      this.sparks(ax, ay);
       this.popup(ax, ay, "MISS", "#94a3b8");
       if (s.ammo <= 0) this.beginReload();
       return;
     }
 
+    const { thief, kind } = hit;
+    thief.knock = 0.28;
     if (kind === "head") {
-      this.downThief(hit, 1600, "HEADSHOT");
+      this.downThief(thief, this.score(1600), "HEADSHOT", true);
       s.heads += 1;
+      s.hitstop = 0.11;
+      s.slowmo = 0.42;
+      this.audio.headshot();
     } else if (kind === "bag") {
-      this.bagShot(hit);
+      this.bagShot(thief);
     } else {
-      const armored = hit.armor > this.save.upgrades.ap;
-      hit.hp -= armored ? 0 : 1;
-      hit.stun = 0.35;
+      const armored = thief.armor > this.save.upgrades.ap;
+      thief.hp -= armored ? 0 : 1;
+      thief.stun = 0.38;
       this.audio.hit();
-      if (hit.hp <= 0) this.downThief(hit, 700, "DOWN");
-      else this.popup(hit.x, hit.y - 18, armored ? "ARMOR" : "HIT", "#f0c14b");
+      this.burst(thief.x, thief.y, "#f0c14b", 8);
+      if (thief.hp <= 0) this.downThief(thief, this.score(700), "DOWN");
+      else this.popup(thief.x, thief.y - 20, armored ? "ARMOR" : "HIT", "#f0c14b");
     }
     if (s.ammo <= 0) this.beginReload();
   }
 
+  pickHit(ax, ay) {
+    let best = null;
+    for (const t of this.state.thieves) {
+      if (t.state === "down" || t.state === "gone") continue;
+      const face = t.face || 1;
+      const headD = dist(ax, ay, t.x, t.y - 18);
+      const bagD = t.hasBag ? dist(ax, ay, t.x + 16 * face, t.y + 2) : 999;
+      const bodyD = dist(ax, ay, t.x, t.y);
+      let kind = null;
+      let score = 999;
+      if (headD <= 13) {
+        kind = "head";
+        score = headD;
+      } else if (bagD <= 14) {
+        kind = "bag";
+        score = bagD + 0.4;
+      } else if (bodyD <= 19) {
+        kind = "body";
+        score = bodyD + 1;
+      }
+      if (kind && (!best || score < best.score)) best = { thief: t, kind, score };
+    }
+    return best;
+  }
+
+  score(base) {
+    this.state.combo += 1;
+    this.state.comboTimer = 2.4;
+    const mult = 1 + Math.min(4, this.state.combo - 1) * 0.25;
+    return Math.round(base * mult);
+  }
+
   bagShot(t) {
     this.state.bags += 1;
-    this.addCash(450);
-    this.popup(t.x, t.y - 20, "BAG +$450", "#f0c14b");
-    this.audio.cash();
+    const value = this.score(450);
+    this.addCash(value);
+    this.popup(t.x, t.y - 22, `BAG +$${value}`, "#f0c14b", this.state.combo > 1);
+    this.audio.bills();
+    this.cashBurst(t.x + 12, t.y);
     if (t.hasBag) {
       t.hasBag = false;
-      t.stun = 1.15;
+      t.stun = 1.2;
       this.state.loot.push({ id: `loot-${t.id}-${this.state.time}`, x: t.x + 12, y: t.y + 8, value: 300 });
     }
   }
 
-  downThief(t, value, label) {
+  downThief(t, value, label, big = false) {
     t.state = "down";
     t.hp = 0;
     this.state.kills += 1;
     this.addCash(value);
-    this.popup(t.x, t.y - 22, `${label} +$${value}`, "#f0c14b");
+    const combo = this.state.combo > 1 ? `  x${this.state.combo}` : "";
+    this.popup(t.x, t.y - 24, `${label} +$${value}${combo}`, "#f0c14b", big || this.state.combo > 1);
     this.audio.cash();
-    this.burst(t.x, t.y, "#f0c14b", 14);
+    this.burst(t.x, t.y, "#f0c14b", 16);
     if (t.hasBag) {
       this.state.loot.push({ id: `loot-${t.id}`, x: t.x, y: t.y + 10, value: 250 });
       t.hasBag = false;
@@ -615,8 +722,9 @@ export class Game {
     if (this.state.empCd > 0) return;
     this.state.empCd = 11;
     this.state.freeze = 2.8;
+    this.state.empWave = 0.7;
     this.audio.emp();
-    this.popup(W / 2, 120, "EMP FREEZE", "#7dd3fc");
+    this.popup(W / 2, 120, "EMP FREEZE", "#7dd3fc", true);
     for (const t of this.state.thieves) t.frozen = 2.8;
   }
 
@@ -626,35 +734,42 @@ export class Game {
     this.state.hint = this.state.barrelArmed ? "Tap a red barrel to detonate" : "Drag to aim · FIRE to shoot";
   }
 
-  detonateBarrel(x, y) {
-    const barrel = this.state.barrels.find((b) => !b.dead && dist(x, y, b.x, b.y) < 24);
-    this.state.barrelArmed = false;
+  detonateBarrel(x, y, chain = false) {
+    const barrel = this.state.barrels.find((b) => !b.dead && dist(x, y, b.x, b.y) < (chain ? 8 : 26));
+    if (!chain) this.state.barrelArmed = false;
     if (!barrel) return;
     barrel.dead = true;
     this.state.barrelCd = 8;
     this.audio.explode();
-    this.state.shake = 12;
-    this.burst(barrel.x, barrel.y, "#fb923c", 28);
+    this.state.shake = 13;
+    this.burst(barrel.x, barrel.y, "#fb923c", 30);
+    this.smokePlume(barrel.x, barrel.y);
     for (const t of this.state.thieves) {
       if (t.state === "down" || t.state === "gone") continue;
-      if (dist(t.x, t.y, barrel.x, barrel.y) < 78) this.downThief(t, 900, "BLAST");
+      if (dist(t.x, t.y, barrel.x, barrel.y) < 82) this.downThief(t, this.score(900), "BLAST");
+    }
+    for (const other of this.state.barrels) {
+      if (!other.dead && dist(other.x, other.y, barrel.x, barrel.y) < 110) {
+        setTimeout(() => {
+          if (this.scene === "play" && this.state.playing) this.detonateBarrel(other.x, other.y, true);
+        }, 140);
+      }
     }
   }
 
   useFlare() {
     if (this.state.flareCd > 0) return;
     this.state.flareCd = 10;
-    this.state.flare = 4.2;
+    this.state.flare = 4.4;
     this.audio.flare();
-    this.popup(W / 2, 120, "FLARE REVEAL", "#ffb347");
+    this.popup(W / 2, 120, "FLARE REVEAL", "#ffb347", true);
   }
 
   endSniperWave() {
     if (!this.state.playing) return;
     this.state.playing = false;
     const leftover = this.state.thieves.filter((t) => t.state !== "down" && t.state !== "gone").length;
-    const arrested = leftover;
-    const bonus = this.state.kills * 200 + this.state.heads * 250 + arrested * 350 + Math.max(0, Math.floor(this.state.timer) * 12);
+    const bonus = this.state.kills * 200 + this.state.heads * 250 + leftover * 350 + Math.max(0, Math.floor(this.state.timer) * 12);
     this.addCash(bonus);
     this.save.sniperBest = Math.max(this.save.sniperBest, this.state.cashRun);
     writeSave(this.save);
@@ -664,7 +779,7 @@ export class Game {
     this.ui.showResults({
       kicker: this.waveCleared ? `Wave ${this.state.wave} clear` : "Crew slipped the net",
       title: this.waveCleared ? "Courtyard held" : "Van pulled out",
-      copy: `${this.state.kills} down · ${this.state.escaped} escaped · ${arrested} arrested when the clock hit zero. Bonus $${bonus}.`,
+      copy: `${this.state.kills} down · ${this.state.escaped} escaped · ${leftover} arrested when the clock hit zero. Bonus $${bonus}.`,
       earned: this.state.cashRun,
       heads: this.state.heads,
       statLabel: "Headshots",
@@ -681,6 +796,7 @@ export class Game {
     p.decoyCd = Math.max(0, p.decoyCd - dt);
     p.dashCd = Math.max(0, p.dashCd - dt);
     p.invuln = Math.max(0, p.invuln - dt);
+    p.sliding = Math.max(0, (p.sliding || 0) - dt);
 
     this.movePlayer(dt);
     for (const t of s.thieves) this.updateAiThief(t, dt, 2);
@@ -706,20 +822,21 @@ export class Game {
       const len = Math.hypot(mx, my);
       p.tx = p.x + (mx / len) * 40;
       p.ty = p.y + (my / len) * 40;
+      p.targetCover = null;
     }
-    const dx = p.tx - p.x;
-    const dy = p.ty - p.y;
-    const d = Math.hypot(dx, dy);
+    const d = dist(p.x, p.y, p.tx, p.ty);
     const covered = inAnyCover(p.x, p.y, 20);
-    if (covered) p.stamina = Math.min(1, p.stamina + dt * 0.45);
+    if (covered) p.stamina = Math.min(1, p.stamina + dt * 0.5);
     if (d > 2) {
       const sprint = p.stamina > 0.08;
-      const speed = (sprint ? 168 : 78) * (p.dashBoost > 0 ? 1.45 : 1);
-      const step = Math.min(d, speed * dt);
-      const next = stepToward(p.x, p.y, p.tx, p.ty, step, 11);
+      const speed = (sprint ? 178 : 82) * (p.dashBoost > 0 ? 1.55 : 1);
+      const next = stepToward(p.x, p.y, p.tx, p.ty, Math.min(d, speed * dt), 11);
+      p.face = next.x >= p.x ? 1 : -1;
       p.x = next.x;
       p.y = next.y;
-      if (!covered) p.stamina = Math.max(0, p.stamina - dt * 0.28);
+      if (!covered) p.stamina = Math.max(0, p.stamina - dt * 0.26);
+    } else if (p.targetCover) {
+      p.sliding = 0.18;
     }
     p.dashBoost = Math.max(0, (p.dashBoost || 0) - dt);
     const cover = coverAt(p.x, p.y);
@@ -728,46 +845,53 @@ export class Game {
 
   thiefTap(x, y) {
     const p = this.state.player;
-    const cover = COVERS.find((c) => dist(x, y, c.hx, c.hy) < 36 || pointInRect(x, y, c, 8));
+    const cover = COVERS.find((c) => dist(x, y, c.hx, c.hy) < 38 || pointInRect(x, y, c, 8));
     if (cover) {
       p.tx = cover.hx;
       p.ty = cover.hy;
+      p.targetCover = cover.id;
+      p.sliding = 0.22;
     } else if (dist(x, y, VAN.x, VAN.y) < 70) {
       p.tx = VAN.x;
       p.ty = VAN.y - 8;
+      p.targetCover = null;
     } else {
       p.tx = clamp(x, 60, W - 60);
       p.ty = clamp(y, 90, H - 30);
+      p.targetCover = null;
     }
   }
 
   thiefDash() {
     const p = this.state.player;
     if (p.dashCd > 0 || p.stamina < 0.15) return;
-    p.dashCd = 0.7;
-    p.dashBoost = 0.28;
-    p.stamina -= 0.15;
-    const cover = nearestCover(p.tx, p.ty);
-    if (dist(p.x, p.y, cover.hx, cover.hy) < 220) {
+    p.dashCd = 0.62;
+    p.dashBoost = 0.32;
+    p.stamina -= 0.14;
+    p.sliding = 0.24;
+    const cover = nearestCover(p.tx || p.x, p.ty || p.y);
+    if (dist(p.x, p.y, cover.hx, cover.hy) < 240) {
       p.tx = cover.hx;
       p.ty = cover.hy;
+      p.targetCover = cover.id;
     }
   }
 
   useSmoke() {
     const p = this.state.player;
     if (p.smokeCd > 0) return;
-    p.smokeCd = 8;
-    this.state.smokes.push({ x: p.x, y: p.y, r: 36, life: 3.4, max: 3.4 });
+    p.smokeCd = 7.5;
+    this.state.smokes.push({ x: p.x, y: p.y, r: 42, life: 3.8, max: 3.8 });
     this.audio.smoke();
     this.state.lockMeter = 0;
+    if (this.state.laser) this.state.laser.lock = 0;
   }
 
   useDecoy() {
     const p = this.state.player;
     if (p.decoyCd > 0) return;
-    p.decoyCd = 11;
-    this.state.decoys.push({ x: p.x + 50, y: p.y - 20, life: 3.2 });
+    p.decoyCd = 10;
+    this.state.decoys.push({ x: p.x + 56, y: p.y - 18, life: 3.6 });
     this.audio.flare();
   }
 
@@ -777,8 +901,9 @@ export class Game {
       if (!g.taken && dist(p.x, p.y, g.x, g.y) < 20) {
         g.taken = true;
         p.gold += g.value;
-        this.popup(g.x, g.y, `+$${g.value}`, "#f0c14b");
+        this.popup(g.x, g.y, `+$${g.value}`, "#f0c14b", true);
         this.audio.cash();
+        this.cashBurst(g.x, g.y);
       }
     }
   }
@@ -798,34 +923,35 @@ export class Game {
       L.tx = 180 + (Math.sin(L.sweep * 0.7) * 0.5 + 0.5) * 600;
       L.ty = 180 + (Math.cos(L.sweep * 0.45) * 0.5 + 0.5) * 360;
     }
-    L.x += (L.tx - L.x) * Math.min(1, dt * 2.4);
-    L.y += (L.ty - L.y) * Math.min(1, dt * 2.4);
+    L.x += (L.tx - L.x) * Math.min(1, dt * 2.6);
+    L.y += (L.ty - L.y) * Math.min(1, dt * 2.6);
 
     const smoked = this.state.smokes.some((s) => dist(p.x, p.y, s.x, s.y) < s.r);
     const covered = inAnyCover(p.x, p.y, 20);
     const seen = !covered && !smoked && !losBlocked(L.ox, L.oy + 40, p.x, p.y, p.coverId);
-    const near = dist(L.x, L.y, p.x, p.y) < 34;
+    const near = dist(L.x, L.y, p.x, p.y) < 36;
     if (seen && near) {
       L.lock += dt;
-      if (L.lock > 0.15 && this.state.lockMeter < 0.2) this.audio.lock();
+      if (L.lock > 0.12 && this.state.lockMeter < 0.18) this.audio.lock();
     } else {
-      L.lock = Math.max(0, L.lock - dt * 1.6);
+      L.lock = Math.max(0, L.lock - dt * 1.7);
     }
-    this.state.lockMeter = clamp(L.lock / 0.85, 0, 1);
+    this.state.lockMeter = clamp(L.lock / 0.82, 0, 1);
     L.locked = this.state.lockMeter > 0.55;
     if (L.locked && Math.floor(this.state.time * 8) !== Math.floor((this.state.time - dt) * 8)) this.audio.beep();
 
-    if (L.lock >= 0.85 && L.fireCd <= 0) {
-      L.fireCd = 1.1;
+    if (L.lock >= 0.82 && L.fireCd <= 0) {
+      L.fireCd = 1.05;
       L.lock = 0;
       this.audio.crack();
       this.state.shake = 8;
-      this.state.tracers.push({ x1: L.ox, y1: L.oy, x2: p.x, y2: p.y, life: 0.14 });
+      this.state.muzzle = 0.1;
+      this.state.tracers.push({ x1: L.ox, y1: L.oy, x2: p.x, y2: p.y, life: 0.14, max: 0.14 });
       if (seen && p.invuln <= 0) {
         p.tags += 1;
         p.invuln = 1.1;
         p.gold = Math.max(400, p.gold - 350);
-        this.popup(p.x, p.y - 20, "TAGGED", "#ff3355");
+        this.popup(p.x, p.y - 20, "TAGGED", "#ff3355", true);
         this.burst(p.x, p.y, "#ff3355", 12);
       }
     }
@@ -840,6 +966,16 @@ export class Game {
         }
       }
     }
+
+    for (const bag of this.state.loot) {
+      if (dist(p.x, p.y, bag.x, bag.y) < 18) {
+        p.gold += bag.value;
+        this.popup(bag.x, bag.y, `+$${bag.value}`, "#f0c14b");
+        this.audio.bills();
+        bag.taken = true;
+      }
+    }
+    this.state.loot = this.state.loot.filter((b) => !b.taken);
   }
 
   pickLaserTarget() {
@@ -880,14 +1016,14 @@ export class Game {
     this.save.lifetime += amount;
   }
 
-  popup(x, y, text, color) {
-    this.state.popups.push({ x, y, text, color, life: 0.9, max: 0.9 });
+  popup(x, y, text, color, big = false) {
+    this.state.popups.push({ x, y, text, color, life: big ? 1.15 : 0.9, max: big ? 1.15 : 0.9, big });
   }
 
   burst(x, y, color, n) {
     for (let i = 0; i < n; i += 1) {
       const a = Math.random() * Math.PI * 2;
-      const sp = 40 + Math.random() * 120;
+      const sp = 40 + Math.random() * 130;
       this.state.particles.push({
         x,
         y,
@@ -900,6 +1036,72 @@ export class Game {
       });
     }
   }
+
+  sparks(x, y) {
+    for (let i = 0; i < 12; i += 1) {
+      const a = -Math.PI / 2 + (Math.random() - 0.5) * 1.6;
+      const sp = 60 + Math.random() * 140;
+      this.state.particles.push({
+        x,
+        y,
+        vx: Math.cos(a) * sp,
+        vy: Math.sin(a) * sp,
+        r: 1.2 + Math.random() * 1.8,
+        color: Math.random() < 0.5 ? "#ffe7a3" : "#fb923c",
+        life: 0.28 + Math.random() * 0.2,
+        max: 0.48,
+      });
+    }
+  }
+
+  cashBurst(x, y) {
+    for (let i = 0; i < 10; i += 1) {
+      this.state.particles.push({
+        kind: "bill",
+        x,
+        y,
+        vx: (Math.random() - 0.5) * 140,
+        vy: -40 - Math.random() * 80,
+        r: 3,
+        rot: Math.random() * 6,
+        spin: 6 + Math.random() * 6,
+        color: "#86efac",
+        life: 0.7 + Math.random() * 0.3,
+        max: 1,
+      });
+    }
+  }
+
+  ejectCasing() {
+    this.state.particles.push({
+      kind: "casing",
+      x: 86,
+      y: 28,
+      vx: 40 + Math.random() * 30,
+      vy: -50 - Math.random() * 20,
+      r: 2,
+      rot: 0.4,
+      spin: 10,
+      life: 0.7,
+      max: 0.7,
+    });
+  }
+
+  smokePlume(x, y) {
+    for (let i = 0; i < 6; i += 1) {
+      this.state.particles.push({
+        kind: "smoke",
+        x,
+        y,
+        vx: (Math.random() - 0.5) * 20,
+        vy: -18 - Math.random() * 16,
+        r: 4 + Math.random() * 4,
+        color: "rgba(200, 206, 220, 0.35)",
+        life: 0.45 + Math.random() * 0.25,
+        max: 0.7,
+      });
+    }
+  }
 }
 
 function makeThief(crew, i, wave) {
@@ -908,27 +1110,42 @@ function makeThief(crew, i, wave) {
     name: crew.name,
     color: crew.color,
     accent: crew.accent,
+    mask: crew.mask,
+    vest: crew.vest,
+    build: crew.build,
+    hood: crew.hood,
     x: VAULT.x + (i - 1.5) * 18,
     y: VAULT.y + 16,
     tx: VAULT.x,
     ty: VAULT.y + 40,
     state: "hide",
-    hideT: 0.4 + i * 0.35,
-    speed: 78 + wave * 8 + i * 4,
+    hideT: 0.35 + i * 0.32,
+    speed: 80 + wave * 8 + i * 4,
     hp: 2,
     armor: wave >= 3 ? 1 : 0,
     hasBag: true,
     frozen: 0,
     stun: 0,
+    knock: 0,
     coverId: null,
     goal: "cover",
+    face: 1,
   };
 }
 
 function makeRain() {
-  return Array.from({ length: 70 }, () => ({
+  return Array.from({ length: 130 }, () => ({
     x: Math.random() * W,
     y: Math.random() * H,
-    v: 180 + Math.random() * 160,
+    v: 190 + Math.random() * 170,
+  }));
+}
+
+function makeMist() {
+  return Array.from({ length: 12 }, (_, i) => ({
+    x: Math.random() * W,
+    y: 120 + i * 42,
+    r: 56 + Math.random() * 46,
+    vx: 8 + Math.random() * 12,
   }));
 }

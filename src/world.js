@@ -22,6 +22,9 @@ export const COVERS = [
   { id: "p5", type: "pillar", x: 286, y: 536, w: 34, h: 34, hx: 286, hy: 560 },
   { id: "b5", type: "barrier", x: 620, y: 534, w: 96, h: 26, hx: 620, hy: 560 },
   { id: "d5", type: "dumpster", x: 820, y: 528, w: 78, h: 42, hx: 820, hy: 556 },
+  { id: "k1", type: "crate", x: 340, y: 358, w: 42, h: 32, hx: 340, hy: 386 },
+  { id: "k2", type: "crate", x: 688, y: 198, w: 42, h: 32, hx: 688, hy: 226 },
+  { id: "k3", type: "crate", x: 430, y: 488, w: 42, h: 32, hx: 430, hy: 516 },
 ];
 
 export const BARRELS = [
@@ -48,10 +51,10 @@ export const GOLD_SPOTS = [
 ];
 
 export const CREW = [
-  { name: "Rook", color: "#f0c14b", accent: "#7c3aed" },
-  { name: "Nyx", color: "#c084fc", accent: "#f0c14b" },
-  { name: "Diesel", color: "#fb7185", accent: "#38bdf8" },
-  { name: "Marlow", color: "#34d399", accent: "#f97316" },
+  { name: "Rook", color: "#f0c14b", accent: "#7c3aed", mask: "#161022", vest: "#3b2a16", build: 1.08, hood: false },
+  { name: "Nyx", color: "#c084fc", accent: "#f0c14b", mask: "#1b1230", vest: "#2a1848", build: 0.94, hood: true },
+  { name: "Diesel", color: "#fb7185", accent: "#38bdf8", mask: "#1a1018", vest: "#3a1c28", build: 1.16, hood: false },
+  { name: "Marlow", color: "#34d399", accent: "#f97316", mask: "#101816", vest: "#1c3328", build: 1.0, hood: true },
 ];
 
 export function clamp(v, a, b) {

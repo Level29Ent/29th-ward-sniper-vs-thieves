@@ -64,6 +64,12 @@ body {
   z-index: 5;
 }
 
+#title-screen.overlay {
+  background:
+    radial-gradient(ellipse at 50% 38%, rgba(7, 6, 20, 0.42), rgba(7, 6, 20, 0.86) 72%),
+    rgba(7, 6, 20, 0.55);
+}
+
 .title-card,
 .panel {
   width: min(920px, 100%);
@@ -85,6 +91,56 @@ body {
   text-transform: uppercase;
   color: var(--purple);
   font-size: 12px;
+}
+
+.brand-badge,
+.brand-mini {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 10px;
+}
+
+.brand-badge {
+  padding: 8px 12px 8px 8px;
+  border: 1px solid rgba(240, 193, 75, 0.38);
+  background: linear-gradient(180deg, rgba(240, 193, 75, 0.1), rgba(12, 10, 28, 0.55));
+  box-shadow: inset 0 0 0 1px rgba(192, 132, 252, 0.12), 0 0 24px rgba(240, 193, 75, 0.08);
+  width: fit-content;
+}
+
+.brand-badge img,
+.brand-mini img,
+.brand-pause {
+  display: block;
+  height: auto;
+  image-rendering: auto;
+  filter: drop-shadow(0 0 14px rgba(240, 193, 75, 0.28));
+}
+
+.brand-badge img {
+  width: 92px;
+}
+
+.brand-mini img {
+  width: 46px;
+}
+
+.brand-pause {
+  width: 64px;
+  margin: 0 auto 10px;
+}
+
+.brand-sub {
+  margin: 0;
+  color: var(--muted);
+  font-size: 13px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.brand-mini .eyebrow {
+  margin: 0;
 }
 
 h1,
@@ -264,10 +320,20 @@ h2 {
 }
 
 .hud-chip {
-  background: rgba(8, 7, 20, 0.72);
+  background: linear-gradient(180deg, rgba(18, 14, 36, 0.92), rgba(8, 7, 20, 0.86));
   border: 1px solid var(--line);
-  padding: 6px 10px;
+  padding: 6px 10px 7px;
   min-width: 92px;
+  box-shadow: inset 0 0 0 1px rgba(192, 132, 252, 0.08), 0 8px 18px rgba(0, 0, 0, 0.28);
+}
+
+.hud-chip.combo strong {
+  color: #7dd3fc;
+}
+
+.hud-chip.combo.hot {
+  border-color: #7dd3fc;
+  box-shadow: 0 0 12px rgba(125, 211, 252, 0.28);
 }
 
 .hud-chip.cash {
@@ -315,11 +381,18 @@ h2 {
 
 .pad-btn {
   min-width: 78px;
-  min-height: 44px;
+  min-height: 46px;
   border: 1px solid var(--line);
-  background: rgba(12, 10, 28, 0.86);
+  background: linear-gradient(180deg, rgba(36, 30, 64, 0.96), rgba(12, 10, 28, 0.94));
   color: var(--text);
   padding: 8px 12px;
+  box-shadow: 0 0 0 1px rgba(240, 193, 75, 0.08), inset 0 1px 0 rgba(255, 255, 255, 0.06);
+  letter-spacing: 0.14em;
+}
+
+.pad-btn:active {
+  transform: translateY(1px);
+  border-color: var(--gold);
 }
 
 .pad-btn.fire {
@@ -365,8 +438,27 @@ h2 {
   grid-template-columns: 1fr auto;
   gap: 8px;
   align-items: center;
-  border: 1px solid rgba(240, 193, 75, 0.2);
-  padding: 10px 12px;
+  border: 1px solid rgba(240, 193, 75, 0.28);
+  background: linear-gradient(180deg, rgba(240, 193, 75, 0.06), rgba(12, 10, 28, 0.55));
+  padding: 12px;
+}
+
+.pips {
+  display: flex;
+  gap: 5px;
+  margin-top: 8px;
+}
+
+.pip {
+  width: 12px;
+  height: 12px;
+  border: 1px solid rgba(240, 193, 75, 0.45);
+  background: rgba(255, 255, 255, 0.04);
+}
+
+.pip.on {
+  background: linear-gradient(180deg, #f0c14b, #c4922a);
+  box-shadow: 0 0 8px rgba(240, 193, 75, 0.45);
 }
 
 .armory-item h3 {
@@ -439,15 +531,53 @@ body.playing .mute-btn {
     grid-template-columns: 1fr;
   }
 
+  #title-screen.overlay,
+  #armory-screen.overlay,
+  #results-screen.overlay,
+  #howto-screen.overlay {
+    align-items: flex-start;
+    overflow: auto;
+  }
+
   .title-card,
   .panel {
-    padding: 18px 14px;
-    max-height: 100%;
-    overflow: auto;
+    padding: 16px 14px 18px;
+    max-height: none;
+    overflow: visible;
+    margin: 8px 0 18px;
   }
 
   .mode-btn {
     min-height: 0;
+    padding: 12px 12px 10px;
+  }
+
+  .mode-btn strong {
+    font-size: 22px;
+  }
+
+  .title-meta {
+    gap: 8px;
+  }
+
+  .hud-top {
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+
+  .hud-chip {
+    min-width: 0;
+    flex: 1 1 68px;
+    padding: 5px 8px;
+  }
+
+  .hud-chip.cash {
+    margin-left: 0;
+  }
+
+  .icon-btn {
+    flex: 0 0 42px;
+    width: 42px;
   }
 
   h1 .gold {
@@ -464,5 +594,9 @@ body.playing .mute-btn {
 
   body.playing .rotate-hint {
     display: block;
+  }
+
+  .brand-badge img {
+    width: 72px;
   }
 }
