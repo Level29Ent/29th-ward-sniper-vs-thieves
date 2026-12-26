@@ -1,0 +1,15 @@
+{
+  "name": "ward-29-sniper-vs-thieves",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "description": "29th Ward: Sniper vs. Thieves — a Level 29 Entertainment bayou night-heist game.",
+  "scripts": {
+    "dev": "vite --host 127.0.0.1 --port 4173",
+    "build": "vite build",
+    "preview": "vite preview --host 127.0.0.1 --port 4173"
+  },
+  "devDependencies": {
+    "vite": "^6.3.5"
+  }
+}
