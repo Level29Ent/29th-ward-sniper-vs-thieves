@@ -1,6 +1,6 @@
 # 29th Ward: Sniper vs. Thieves
 
-A Level 29 Entertainment bayou night-heist game inspired by classic Snipers vs. Thieves. Play rooftop sniper defense or run the vault as the crew leader.
+A Level 29 Entertainment bayou night-heist game inspired by classic Snipers vs. Thieves. Play rooftop sniper defense or run the vault as the crew leader. The courtyard is a Three.js WebGL scene with relative asset paths for GitHub Pages.
 
 ## Play
 

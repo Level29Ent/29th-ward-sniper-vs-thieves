@@ -4,7 +4,8 @@ import { Game } from "./game.js";
 import { UPGRADE_DEFS } from "./save.js";
 
 const canvas = document.getElementById("game");
-const renderer = createRenderer(canvas);
+const fx = document.getElementById("fx");
+const renderer = createRenderer(canvas, fx);
 
 const els = {
   title: document.getElementById("title-screen"),

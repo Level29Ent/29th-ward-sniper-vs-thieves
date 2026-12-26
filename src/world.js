@@ -1,8 +1,17 @@
 export const W = 960;
 export const H = 640;
+export const SCALE = 0.09;
 
 export const VAULT = { x: 480, y: 92 };
-export const VAN = { x: 480, y: 598, w: 132, h: 52 };
+export const VAN = { x: 480, y: 558, w: 132, h: 52 };
+
+export function to3(x, y, h = 0) {
+  return { x: (x - W / 2) * SCALE, y: h, z: (y - H / 2) * SCALE };
+}
+
+export function from3(x, z) {
+  return { x: x / SCALE + W / 2, y: z / SCALE + H / 2 };
+}
 
 export const COVERS = [
   { id: "d1", type: "dumpster", x: 148, y: 168, w: 78, h: 42, hx: 148, hy: 198 },
@@ -51,10 +60,10 @@ export const GOLD_SPOTS = [
 ];
 
 export const CREW = [
-  { name: "Rook", color: "#f0c14b", accent: "#7c3aed", mask: "#161022", vest: "#3b2a16", build: 1.08, hood: false },
-  { name: "Nyx", color: "#c084fc", accent: "#f0c14b", mask: "#1b1230", vest: "#2a1848", build: 0.94, hood: true },
-  { name: "Diesel", color: "#fb7185", accent: "#38bdf8", mask: "#1a1018", vest: "#3a1c28", build: 1.16, hood: false },
-  { name: "Marlow", color: "#34d399", accent: "#f97316", mask: "#101816", vest: "#1c3328", build: 1.0, hood: true },
+  { name: "Rook", role: "Sprinter", color: "#f0c14b", accent: "#7c3aed", mask: "#161022", vest: "#3b2a16", build: 0.96, hood: false, speed: 1.18, hp: 2, bag: 1.05, smoke: 0.04 },
+  { name: "Nyx", role: "Smoke Specialist", color: "#c084fc", accent: "#f0c14b", mask: "#1b1230", vest: "#2a1848", build: 0.92, hood: true, speed: 1.04, hp: 2, bag: 1, smoke: 0.16 },
+  { name: "Diesel", role: "Heavy Bruiser", color: "#fb7185", accent: "#38bdf8", mask: "#1a1018", vest: "#3a1c28", build: 1.22, hood: false, speed: 0.86, hp: 3, bag: 1.12, smoke: 0.03 },
+  { name: "Marlow", role: "Cash Mule", color: "#34d399", accent: "#f97316", mask: "#101816", vest: "#1c3328", build: 1.04, hood: true, speed: 0.94, hp: 2, bag: 1.38, smoke: 0.05 },
 ];
 
 export function clamp(v, a, b) {

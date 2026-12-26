@@ -38,7 +38,18 @@ export class Game {
     this.save = loadSave();
     this.audio.setMuted(this.save.mute);
     this.keys = new Set();
-    this.pointer = { x: W / 2, y: H / 2, down: false, id: null, sx: 0, sy: 0, moved: 0, type: "mouse" };
+    this.pointer = {
+      x: W / 2,
+      y: H / 2,
+      cx: typeof window !== "undefined" ? window.innerWidth / 2 : 640,
+      cy: typeof window !== "undefined" ? window.innerHeight / 2 : 360,
+      down: false,
+      id: null,
+      sx: 0,
+      sy: 0,
+      moved: 0,
+      type: "mouse",
+    };
     this.scene = "title";
     this.paused = false;
     this.last = 0;
@@ -81,6 +92,7 @@ export class Game {
       muzzle: 0,
       hitstop: 0,
       slowmo: 0,
+      camPunch: 0,
       lockMeter: 0,
       thieves: [],
       barrels: [],
@@ -183,7 +195,11 @@ export class Game {
     this.state.timer = Math.max(38, 62 - wave * 3);
     this.state.barrels = BARRELS.map((b) => ({ ...b, dead: false }));
     this.state.thieves = CREW.map((c, i) => makeThief(c, i, wave));
-    this.state.hint = "Drag to aim · tap to quick-scope · FIRE to shoot";
+    this.state.aim.x = VAULT.x;
+    this.state.aim.y = VAULT.y + 42;
+    this.state.aim.sx = this.state.aim.x;
+    this.state.aim.sy = this.state.aim.y;
+    this.state.hint = "Drag to aim · scoped aim-assist · FIRE to shoot";
     this.state.banner = { text: `WAVE ${wave}`, life: 1.7 };
     this.scene = "play";
     this.paused = false;
@@ -205,12 +221,20 @@ export class Game {
     this.state.timer = 70;
     this.state.barrels = BARRELS.map((b) => ({ ...b, dead: false }));
     this.state.gold = GOLD_SPOTS.map((g, i) => ({ ...g, id: i, taken: false, value: 400 + i * 80 }));
-    this.state.thieves = CREW.slice(1).map((c, i) => makeThief(c, i + 1, 1));
+    this.state.thieves = CREW.slice(1).map((c, i) => {
+      const thief = makeThief(c, i + 1, 1);
+      thief.x = VAULT.x + (i - 1) * 46;
+      thief.y = 248 + i * 28;
+      thief.tx = thief.x;
+      thief.ty = thief.y + 24;
+      thief.hideT = 0.2 + i * 0.25;
+      return thief;
+    });
     this.state.player = {
       x: VAULT.x,
-      y: VAULT.y + 18,
+      y: VAULT.y + 108,
       tx: VAULT.x,
-      ty: VAULT.y + 18,
+      ty: VAULT.y + 108,
       stamina: 1,
       tags: 0,
       hasBag: true,
@@ -236,7 +260,7 @@ export class Game {
       sweep: 0,
       telegraph: true,
     };
-    this.state.hint = "Dash when the laser turns away · extract at the van";
+    this.state.hint = "Tap glowing cover · dash when the laser turns away · extract";
     this.state.banner = { text: "VAULT HEIST", life: 1.7 };
     this.scene = "play";
     this.paused = false;
@@ -298,9 +322,13 @@ export class Game {
   }
 
   onPointer(type, x, y, id, pointerType = "mouse") {
-    const world = this.renderer.screenToWorld(x, y, this.state.mode === "sniper" ? this.camera() : null);
+    const world = this.renderer.screenToWorld(x, y);
+    const prevX = this.pointer.cx;
+    const prevY = this.pointer.cy;
     this.pointer.x = world.x;
     this.pointer.y = world.y;
+    this.pointer.cx = x;
+    this.pointer.cy = y;
     this.pointer.type = pointerType;
     if (type === "down") {
       this.pointer.down = true;
@@ -311,8 +339,10 @@ export class Game {
       this.audio.unlock();
       if (this.scene !== "play" || this.paused) return;
       if (this.state.mode === "sniper") {
-        this.state.aim.x = world.x;
-        this.state.aim.y = world.y;
+        if (!this.state.scoped) {
+          this.state.aim.x = world.x;
+          this.state.aim.y = world.y;
+        }
         if (this.state.barrelArmed) this.detonateBarrel(world.x, world.y);
         else if (pointerType === "mouse") this.fireSniper();
       } else if (this.state.mode === "thief") {
@@ -323,8 +353,14 @@ export class Game {
         this.pointer.moved = Math.max(this.pointer.moved, Math.hypot(x - this.pointer.sx, y - this.pointer.sy));
       }
       if (this.state.mode === "sniper" && this.scene === "play") {
-        this.state.aim.x = world.x;
-        this.state.aim.y = world.y;
+        if (this.state.scoped) {
+          const sens = pointerType === "mouse" ? 0.34 : 0.48;
+          this.state.aim.x = clamp(this.state.aim.x + (x - prevX) * sens, 56, W - 56);
+          this.state.aim.y = clamp(this.state.aim.y + (y - prevY) * sens, 72, H - 36);
+        } else {
+          this.state.aim.x = world.x;
+          this.state.aim.y = world.y;
+        }
       }
     } else if (type === "up") {
       if (
@@ -371,7 +407,7 @@ export class Game {
   }
 
   tick(now) {
-    let dt = Math.min(0.033, (now - this.last) / 1000 || 0.016);
+    let dt = Math.min(0.08, (now - this.last) / 1000 || 0.016);
     this.last = now;
     const raw = dt;
     if (this.state.hitstop > 0) {
@@ -430,6 +466,7 @@ export class Game {
     this.state.shake = Math.max(0, this.state.shake - dt * 18);
     this.state.flash = Math.max(0, this.state.flash - dt * 3.2);
     this.state.muzzle = Math.max(0, this.state.muzzle - dt);
+    this.state.camPunch = Math.max(0, (this.state.camPunch || 0) - dt * 3.4);
     this.state.flare = Math.max(0, this.state.flare - dt);
     this.state.freeze = Math.max(0, this.state.freeze - dt);
     this.state.empWave = Math.max(0, this.state.empWave - dt);
@@ -490,6 +527,7 @@ export class Game {
     s.cam.y = clamp(s.aim.y + sy, 70, H - 50);
     s.aim.sx = s.aim.x;
     s.aim.sy = s.aim.y;
+    this.applyAimAssist();
 
     for (const t of s.thieves) this.updateAiThief(t, dt, s.wave);
     this.tryPickupLoot();
@@ -521,7 +559,7 @@ export class Game {
     t.x = next.x;
     t.y = next.y;
 
-    if (wave >= 2 && t.state === "run" && Math.random() < dt * 0.07) {
+    if (t.state === "run" && Math.random() < dt * ((t.smokeRate || 0.04) + (wave >= 2 ? 0.04 : 0))) {
       this.state.smokes.push({ x: t.x, y: t.y, r: 28, life: 2.2, max: 2.2 });
     }
 
@@ -613,13 +651,13 @@ export class Game {
     s.shake = 8;
     s.flash = 0.85;
     s.muzzle = 0.12;
-    const ax = s.scoped ? s.cam.x : s.aim.x;
-    const ay = s.scoped ? s.cam.y : s.aim.y;
-    s.tracers.push({ x1: 78, y1: 22, x2: ax, y2: ay, life: 0.14, max: 0.14 });
+    const ax = s.aim.x;
+    const ay = s.aim.y;
+    s.tracers.push({ x1: 480, y1: 668, x2: ax, y2: ay, life: 0.14, max: 0.14 });
     this.ejectCasing();
-    this.smokePlume(78, 24);
+    this.smokePlume(480, 668);
 
-    const hit = this.pickHit(ax, ay);
+    const hit = this.renderer.pickShot?.(this.pointer.cx, this.pointer.cy, s) || this.pickHit(ax, ay);
     if (!hit) {
       this.audio.ricochet();
       this.sparks(ax, ay);
@@ -635,6 +673,7 @@ export class Game {
       s.heads += 1;
       s.hitstop = 0.11;
       s.slowmo = 0.42;
+      s.camPunch = 1;
       this.audio.headshot();
     } else if (kind === "bag") {
       this.bagShot(thief);
@@ -648,6 +687,22 @@ export class Game {
       else this.popup(thief.x, thief.y - 20, armored ? "ARMOR" : "HIT", "#f0c14b");
     }
     if (s.ammo <= 0) this.beginReload();
+  }
+
+  applyAimAssist() {
+    const s = this.state;
+    if (!s.scoped) return;
+    const radius = this.pointer.type === "mouse" ? 34 : 58;
+    const pull = this.pointer.type === "mouse" ? 0.16 : 0.3;
+    let best = null;
+    for (const t of s.thieves) {
+      if (t.state === "down" || t.state === "gone") continue;
+      const d = dist(s.aim.x, s.aim.y, t.x, t.y);
+      if (d < radius && (!best || d < best.d)) best = { t, d };
+    }
+    if (!best) return;
+    s.aim.x += (best.t.x - s.aim.x) * pull;
+    s.aim.y += (best.t.y - 10 - s.aim.y) * pull;
   }
 
   pickHit(ax, ay) {
@@ -744,6 +799,15 @@ export class Game {
     this.state.shake = 13;
     this.burst(barrel.x, barrel.y, "#fb923c", 30);
     this.smokePlume(barrel.x, barrel.y);
+    this.state.particles.push({
+      kind: "boom",
+      x: barrel.x,
+      y: barrel.y,
+      vx: 0,
+      vy: 0,
+      life: 0.62,
+      max: 0.62,
+    });
     for (const t of this.state.thieves) {
       if (t.state === "down" || t.state === "gone") continue;
       if (dist(t.x, t.y, barrel.x, barrel.y) < 82) this.downThief(t, this.score(900), "BLAST");
@@ -1108,20 +1172,23 @@ function makeThief(crew, i, wave) {
   return {
     id: i,
     name: crew.name,
+    role: crew.role,
     color: crew.color,
     accent: crew.accent,
     mask: crew.mask,
     vest: crew.vest,
     build: crew.build,
     hood: crew.hood,
+    bag: crew.bag,
+    smokeRate: crew.smoke,
     x: VAULT.x + (i - 1.5) * 18,
     y: VAULT.y + 16,
     tx: VAULT.x,
     ty: VAULT.y + 40,
     state: "hide",
     hideT: 0.35 + i * 0.32,
-    speed: 80 + wave * 8 + i * 4,
-    hp: 2,
+    speed: (80 + wave * 8 + i * 4) * (crew.speed || 1),
+    hp: crew.hp || 2,
     armor: wave >= 3 ? 1 : 0,
     hasBag: true,
     frozen: 0,

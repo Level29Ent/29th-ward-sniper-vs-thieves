@@ -29,6 +29,7 @@
   <body>
     <div id="app">
       <canvas id="game" aria-label="29th Ward game canvas"></canvas>
+      <canvas id="fx" aria-hidden="true"></canvas>
 
       <div id="title-screen" class="overlay screen">
         <div class="title-card">
@@ -109,7 +110,7 @@
             </div>
             <div class="btn-row">
               <button class="pad-btn" data-act="scope" type="button">SCOPE</button>
-              <button class="pad-btn hold" data-act="breath" type="button">HOLD</button>
+              <button class="pad-btn hold" data-act="breath" type="button">BREATH</button>
               <button class="pad-btn fire" data-act="fire" type="button">FIRE</button>
               <button class="pad-btn" data-act="reload" type="button">RELOAD</button>
             </div>
@@ -191,9 +192,9 @@
             <div>
               <h3>Sniper</h3>
               <ul>
-                <li>Drag or move the mouse to aim. Click or FIRE to shoot.</li>
-                <li>On touch, drag to aim, tap to quick-scope, and use FIRE.</li>
-                <li>SCOPE zooms. HOLD breath to steady the sway.</li>
+                <li>Drag anywhere to aim. Click or FIRE to shoot.</li>
+                <li>On touch, drag to aim, tap to quick-scope, and use FIRE. Scoped aim-assist helps phone shots.</li>
+                <li>SCOPE zooms. BREATH steadies the sway.</li>
                 <li>Headshots pay bonus cash. Bag shots spill loot and stall the runner.</li>
                 <li>EMP freeze, barrel blasts, and flare reveals are on cooldown.</li>
                 <li>Keys: click fire, Z scope, Shift breath, R reload, 1-2-3 gadgets.</li>
