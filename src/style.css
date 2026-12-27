@@ -613,3 +613,6 @@ body.playing .mute-btn {
     width: 72px;
   }
 }
+
+/* More Level 29 Games cross-promo link, styled like the ghost buttons. */
+a.l29-more-games { display: inline-flex; align-items: center; justify-content: center; text-decoration: none; }
